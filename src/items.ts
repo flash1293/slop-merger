@@ -51,7 +51,7 @@ export async function loadItems(): Promise<ItemDef[]> {
 
     let img: HTMLImageElement | null = null;
     const base = import.meta.env.BASE_URL;
-    for (const ext of ['png', 'svg']) {
+    for (const ext of ['webp', 'png', 'svg']) {
       try {
         img = await loadImage(`${base}items/${num}.${ext}`);
         break;
