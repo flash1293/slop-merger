@@ -12,7 +12,29 @@ import { extractOutline } from './outline';
 /** Minimum item size (longest axis in px) for tier 0 */
 const MIN_SIZE = 45;
 /** Size increment per tier */
-const SIZE_STEP = 18;
+const SIZE_STEP = 14;
+
+/** Human-readable names for each tier (0-indexed) */
+const ITEM_NAMES: string[] = [
+  'Strawberry Kitten',
+  'Banana Rabbit Plan',
+  'Mango Flamingo',
+  'Poison Frog',
+  'Friendly Smiley Man',
+  'Croco Airplane',
+  'Banana Lion',
+  'Cutlery Ballerina',
+  'Melon Stallion',
+  'Flower Sahur',
+  'Brezel Man',
+  'Fridge Camel',
+  'Car Dog',
+  'Syrup Jellyfish',
+  'Couch Pelikan',
+  'Fluffy Fish',
+  'Pineapple Frog',
+  'Evil Speck',
+];
 
 /** Color distance threshold for background removal */
 const BG_TOLERANCE = 55;
@@ -28,9 +50,10 @@ export async function loadItems(): Promise<ItemDef[]> {
     const num = String(tier + 1).padStart(2, '0');
 
     let img: HTMLImageElement | null = null;
+    const base = import.meta.env.BASE_URL;
     for (const ext of ['png', 'svg']) {
       try {
-        img = await loadImage(`/items/${num}.${ext}`);
+        img = await loadImage(`${base}items/${num}.${ext}`);
         break;
       } catch { /* try next */ }
     }
@@ -53,7 +76,7 @@ export async function loadItems(): Promise<ItemDef[]> {
 
     items.push({
       tier,
-      name: `Tier ${tier + 1}`,
+      name: ITEM_NAMES[tier] ?? `Tier ${tier + 1}`,
       image: processed.image,
       size,
       renderWidth: processed.renderWidth,

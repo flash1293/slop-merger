@@ -15,19 +15,23 @@ import {
   removeGameBody,
   stepPhysics,
   resetContainer,
+  getReachedWidenTiers,
+  restoreWidenMilestones,
 } from './physics';
-import { initMergeSystem, resetScore, setMaxTierCallback, addScore } from './merge';
+import { initMergeSystem, resetScore, setMaxTierCallback, addScore, highestTierReached, score, setScore, setHighestTier } from './merge';
 import { initRenderer, getCanvas, draw } from './renderer';
-import { initAudio, loadSounds, startBgMusic, playExplosion } from './audio';
+import { initAudio, loadSounds, startBgMusic, playExplosion, resetMusicPool, unlockTierSong } from './audio';
 import { updateParticles, particles, spawnExplosion, updateScreenFlashes, screenFlashes } from './effects';
 import { loadItems } from './items';
+import { buildSaveState, saveToStorage, loadFromStorage, clearSave } from './persistence';
+import type { SaveState } from './persistence';
 
 // ── State ────────────────────────────────────────────────────────────────────
 
 let state: GameState = 'loading';
 let items: ItemDef[] = [];
 let currentTier = 0;
-let nextTier = 0;
+let nextQueue: number[] = [];  // queue of upcoming tiers (index 0 = next)
 let dropX = CONTAINER.x + CONTAINER.width / 2;
 let dropCooldown = 0;
 let dangerTimer = 0;
@@ -43,14 +47,18 @@ let bombTargetY = CONTAINER.y + CONTAINER.height / 2;
 export function getBombs(): number { return bombs; }
 export function isBombDragging(): boolean { return bombDragging; }
 
-/** How many of the lowest tiers to use for random drops */
-const DROP_TIER_RANGE = 4;
+/** Base number of lowest tiers to use for random drops */
+const BASE_DROP_RANGE = 4;
 
 /** Cooldown after dropping (ms) */
 const DROP_COOLDOWN_MS = 500;
 
 /** How long items can stay above danger line before game over (ms) */
 const DANGER_TIME_MS = 2000;
+
+/** Save interval (ms) */
+const SAVE_INTERVAL_MS = 2000;
+let saveTimer = 0;
 
 // ── Initialize ───────────────────────────────────────────────────────────────
 
@@ -82,7 +90,14 @@ export async function startGame(): Promise<void> {
 
   // Pick initial items
   currentTier = randomDropTier();
-  nextTier = randomDropTier();
+  nextQueue = [randomDropTier(), randomDropTier(), randomDropTier()];
+
+  // Try restoring a previous session
+  const saved = loadFromStorage();
+  if (saved && saved.bodies.length > 0) {
+    restoreFromSave(saved);
+    console.log('Restored saved game state');
+  }
 
   // Input
   setupInput(canvas);
@@ -138,6 +153,13 @@ function setupInput(canvas: HTMLCanvasElement): void {
     return dx * dx + dy * dy < 30 * 30; // generous tap area
   }
 
+  /** Check if a click hit the reset button area (top-left corner, ~20,20) */
+  function isResetHit(clientX: number, clientY: number): boolean {
+    const gx = (clientX - getScale().ox) * getScale().sx;
+    const gy = gameY(clientY);
+    return gx < 40 && gy < 40;
+  }
+
   /** Clamp game X to container bounds */
   function clampX(x: number): number {
     return Math.max(CONTAINER.x, Math.min(CONTAINER.x + CONTAINER.width, x));
@@ -182,6 +204,10 @@ function setupInput(canvas: HTMLCanvasElement): void {
       restartGame();
       return;
     }
+    if (isResetHit(clientX, clientY)) {
+      if (confirm('Restart game?')) restartGame();
+      return;
+    }
     if (state === 'ready' || state === 'aiming') {
       dropX = gameX(clientX);
       dropItem();
@@ -219,16 +245,17 @@ function dropItem(): void {
   const def = items[currentTier];
   createItemBody(def, dropX, CONTAINER.y + 15);
 
-  // Bomb tracking
+  // Bomb tracking — gets easier as you progress
   dropCount++;
-  if (dropCount % 10 === 0) {
+  const bombInterval = highestTierReached >= 11 ? 3 : highestTierReached >= 7 ? 4 : 5;
+  if (dropCount % bombInterval === 0) {
     bombs++;
     console.log(`Bomb earned! Total: ${bombs}`);
   }
 
   // Advance to next
-  currentTier = nextTier;
-  nextTier = randomDropTier();
+  currentTier = nextQueue.shift()!;
+  nextQueue.push(randomDropTier());
 
   state = 'dropping';
   dropCooldown = DROP_COOLDOWN_MS;
@@ -290,9 +317,84 @@ function detonateBomb(): void {
   dropCooldown = DROP_COOLDOWN_MS;
 }
 
+/**
+ * Compute the current max drop tier based on the highest tier reached.
+ * Starts at BASE_DROP_RANGE, then adds 1 extra tier for every N tiers reached,
+ * where N increases: +1 at tier 4, +1 at tier 7, +1 at tier 9, +1 at tier 11, …
+ * This keeps early game easy but later game still challenging.
+ */
+function getDropRange(): number {
+  // Thresholds at which the drop range increases by 1
+  // Gaps grow: 4, 3, 2, 2, 2, 2, …
+  const thresholds = [5, 8, 10, 12, 14, 16];
+  let extra = 0;
+  for (const t of thresholds) {
+    if (highestTierReached >= t) extra++;
+    else break;
+  }
+  return Math.min(BASE_DROP_RANGE + extra, items.length - 1);
+}
+
 function randomDropTier(): number {
-  const maxDrop = Math.min(DROP_TIER_RANGE, items.length - 1);
-  return Math.floor(Math.random() * maxDrop);
+  return Math.floor(Math.random() * getDropRange());
+}
+
+// ── Persistence ──────────────────────────────────────────────────────────────
+
+function saveGame(): void {
+  if (state === 'loading' || state === 'gameover') return;
+
+  const bodies = gameBodies.map((gb) => ({
+    tier: gb.tier,
+    x: gb.body.position.x,
+    y: gb.body.position.y,
+    vx: gb.body.velocity.x,
+    vy: gb.body.velocity.y,
+    angle: gb.body.angle,
+    angularVelocity: gb.body.angularVelocity,
+  }));
+
+  const ss = buildSaveState(
+    score,
+    highestTierReached,
+    currentTier,
+    nextQueue,
+    dropCount,
+    bombs,
+    bodies,
+    getReachedWidenTiers(),
+  );
+  saveToStorage(ss);
+}
+
+function restoreFromSave(saved: SaveState): void {
+  // Restore widening first (adjusts container + GAME_WIDTH)
+  if (saved.reachedWidenTiers.length > 0) {
+    restoreWidenMilestones(saved.reachedWidenTiers);
+  }
+
+  // Restore score & progression
+  setScore(saved.score);
+  setHighestTier(saved.highestTierReached);
+  currentTier = saved.currentTier;
+  nextQueue = saved.nextQueue;
+  dropCount = saved.dropCount;
+  bombs = saved.bombs;
+
+  // Recreate physics bodies
+  for (const sb of saved.bodies) {
+    if (sb.tier >= items.length) continue; // skip if tier doesn't exist
+    const def = items[sb.tier];
+    const gb = createItemBody(def, sb.x, sb.y);
+    Matter.Body.setVelocity(gb.body, { x: sb.vx, y: sb.vy });
+    Matter.Body.setAngle(gb.body, sb.angle);
+    Matter.Body.setAngularVelocity(gb.body, sb.angularVelocity);
+  }
+
+  // Re-unlock tier songs for all tiers reached
+  for (let t = 0; t <= saved.highestTierReached; t++) {
+    unlockTierSong(t);
+  }
 }
 
 // ── Game over / restart ──────────────────────────────────────────────────────
@@ -312,6 +414,7 @@ function checkDanger(dt: number): void {
     dangerTimer += dt;
     if (dangerTimer >= DANGER_TIME_MS) {
       state = 'gameover';
+      clearSave();
     }
   } else {
     dangerTimer = 0;
@@ -329,6 +432,8 @@ function restartGame(): void {
 
   resetScore();
   resetContainer();
+  resetMusicPool();
+  clearSave();
   dangerTimer = 0;
   dropCooldown = 0;
   dropCount = 0;
@@ -337,7 +442,7 @@ function restartGame(): void {
   bombTargetX = CONTAINER.x + CONTAINER.width / 2;
   bombTargetY = CONTAINER.y + CONTAINER.height / 2;
   currentTier = randomDropTier();
-  nextTier = randomDropTier();
+  nextQueue = [randomDropTier(), randomDropTier(), randomDropTier()];
   dropX = CONTAINER.x + CONTAINER.width / 2;
   state = 'ready';
 }
@@ -372,7 +477,14 @@ function gameLoop(timestamp: number): void {
   updateScreenFlashes(dt);
 
   // Render
-  draw(state, items, currentTier, nextTier, dropX, bombs, bombDragging, bombTargetX, bombTargetY);
+  draw(state, items, currentTier, nextQueue, dropX, bombs, bombDragging, bombTargetX, bombTargetY);
+
+  // Periodic save
+  saveTimer += dt;
+  if (saveTimer >= SAVE_INTERVAL_MS) {
+    saveTimer = 0;
+    saveGame();
+  }
 
   requestAnimationFrame(gameLoop);
 }

@@ -68,7 +68,7 @@ export function draw(
   state: GameState,
   items: ItemDef[],
   currentTier: number,
-  nextTier: number,
+  nextQueue: number[],
   dropX: number,
   bombs: number,
   bombMode: boolean,
@@ -90,7 +90,7 @@ export function draw(
   drawDropPreview(state, items, currentTier, dropX, bombMode, bombTargetX, bombTargetY);
   drawParticles();
   drawScreenFlashes();
-  drawUI(items, currentTier, nextTier, bombs, bombMode);
+  drawUI(items, currentTier, nextQueue, bombs, bombMode);
   drawProgressionBar(items);
 
   if (state === 'gameover') {
@@ -248,13 +248,22 @@ function drawDropPreview(
 
 // ── UI ───────────────────────────────────────────────────────────────────────
 
-function drawUI(items: ItemDef[], _currentTier: number, nextTier: number, bombs: number, bombMode: boolean): void {
+function drawUI(items: ItemDef[], _currentTier: number, nextQueue: number[], bombs: number, bombMode: boolean): void {
   // Score
   ctx.save();
   ctx.font = 'bold 24px "Segoe UI", Arial, sans-serif';
   ctx.fillStyle = '#4A3728';
   ctx.textAlign = 'center';
   ctx.fillText(`Score: ${score}`, GAME_WIDTH / 2, 35);
+  ctx.restore();
+
+  // Reset button (top-left corner)
+  ctx.save();
+  ctx.font = '18px "Segoe UI", Arial, sans-serif';
+  ctx.fillStyle = '#B0A090';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('\u21BB', 20, 20);
   ctx.restore();
 
   // Bomb indicator (top-left)
@@ -274,27 +283,29 @@ function drawUI(items: ItemDef[], _currentTier: number, nextTier: number, bombs:
     ctx.restore();
   }
 
-  // Next item preview (top-right area)
-  const nextDef = items[nextTier];
-  if (nextDef) {
-    ctx.save();
-    ctx.font = '12px "Segoe UI", Arial, sans-serif';
-    ctx.fillStyle = '#7A6A5A';
-    ctx.textAlign = 'center';
-    ctx.fillText('next', GAME_WIDTH - 45, 112);
+  // Next items queue (horizontal, top-right area)
+  ctx.save();
+  ctx.font = '12px "Segoe UI", Arial, sans-serif';
+  ctx.fillStyle = '#7A6A5A';
+  ctx.textAlign = 'right';
+  ctx.fillText('next', GAME_WIDTH - 10, 55);
+  ctx.restore();
 
-    const previewSize = 36;
-    const nAspect = nextDef.renderWidth / nextDef.renderHeight;
-    const nw = nAspect >= 1 ? previewSize : previewSize * nAspect;
-    const nh = nAspect >= 1 ? previewSize / nAspect : previewSize;
-    ctx.drawImage(
-      nextDef.image,
-      GAME_WIDTH - 45 - nw / 2,
-      70 - nh / 2,
-      nw,
-      nh,
-    );
+  const queueY = 80;
+  let queueX = GAME_WIDTH - 15;
+  for (let i = nextQueue.length - 1; i >= 0; i--) {
+    const def = items[nextQueue[i]];
+    if (!def) continue;
+    const previewSize = i === 0 ? 36 : 26;
+    const alpha = i === 0 ? 1.0 : 0.55;
+    const aspect = def.renderWidth / def.renderHeight;
+    const pw = aspect >= 1 ? previewSize : previewSize * aspect;
+    const ph = aspect >= 1 ? previewSize / aspect : previewSize;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(def.image, queueX - pw, queueY - ph / 2, pw, ph);
     ctx.restore();
+    queueX -= pw + 6;
   }
 }
 

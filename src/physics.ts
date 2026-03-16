@@ -91,14 +91,41 @@ Matter.Composite.add(world, [bottom, left, right]);
 /** Tier thresholds that trigger a container width increase.
  *  Map: tier index → extra width added (cumulative per step). */
 const WIDEN_MILESTONES: { tier: number; extraWidth: number }[] = [
-  { tier: 1,  extraWidth: 24 },  // TEST: triggers on low tiers
-  { tier: 2,  extraWidth: 24 },
-  { tier: 3,  extraWidth: 24 },
-  { tier: 4,  extraWidth: 24 },
+  { tier: 6,   extraWidth: 56 },
+  { tier: 8,   extraWidth: 56 },
+  { tier: 9,   extraWidth: 56 },
+  { tier: 10,  extraWidth: 56 },
+  { tier: 11,  extraWidth: 56 },
+  { tier: 12,  extraWidth: 56 },
+  { tier: 13,  extraWidth: 56 },
+  { tier: 14,  extraWidth: 56 },
+  { tier: 15,  extraWidth: 56 },
+  { tier: 16,  extraWidth: 56 },
+  { tier: 17,  extraWidth: 56 },
 ];
 
 /** Which widening milestones have already fired (reset on restart). */
 const reachedMilestones = new Set<number>();
+
+/** Get the list of reached milestone tiers (for persistence). */
+export function getReachedWidenTiers(): number[] {
+  return [...reachedMilestones];
+}
+
+/**
+ * Restore widening milestones from a saved state.
+ * Replays each milestone's widening without visual effects.
+ */
+export function restoreWidenMilestones(tiers: number[]): void {
+  for (const tier of tiers) {
+    for (const ms of WIDEN_MILESTONES) {
+      if (ms.tier === tier && !reachedMilestones.has(ms.tier)) {
+        reachedMilestones.add(ms.tier);
+        widenContainer(ms.extraWidth);
+      }
+    }
+  }
+}
 
 /**
  * Call when a new tier is produced by merging.

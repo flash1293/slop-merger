@@ -14,15 +14,25 @@ import {
   checkWidenMilestone,
 } from './physics';
 import { spawnParticles, spawnWidenEffect } from './effects';
-import { playPop, playLevelUp } from './audio';
+import { playPop, playLevelUp, unlockTierSong } from './audio';
 
 /** Score tracking */
 export let score = 0;
 export function resetScore(): void {
   score = 0;
+  highestTierReached = 0;
 }
 export function addScore(points: number): void {
   score += points;
+}
+export function setScore(v: number): void {
+  score = v;
+}
+
+/** Highest tier produced so far (drives drop range scaling in game.ts) */
+export let highestTierReached = 0;
+export function setHighestTier(v: number): void {
+  highestTierReached = v;
 }
 
 /** Callback for when a merge produces the highest tier */
@@ -93,6 +103,14 @@ export function initMergeSystem(items: ItemDef[]): void {
       // Spawn next-tier item
       const nextDef = items[tier + 1];
       createItemBody(nextDef, midX, midY);
+
+      // Unlock tier song (adds to shuffle pool if applicable)
+      unlockTierSong(tier + 1);
+
+      // Track highest tier reached
+      if (tier + 1 > highestTierReached) {
+        highestTierReached = tier + 1;
+      }
 
       // Check if this new tier triggers a container widening
       if (checkWidenMilestone(tier + 1)) {
