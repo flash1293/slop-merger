@@ -12,9 +12,9 @@ const base = import.meta.env.BASE_URL;
 /** Map from tier index → sound file path (only tiers that have a song) */
 const TIER_SONGS: Record<number, string> = {
   0:  `${base}sounds/strawberry_kitten.mp3`,
-  1:  `${base}sounds/banana_rabbit.mp3`,
+   1:  `${base}sounds/chocolate_ladybug.mp3`,
   2:  `${base}sounds/mango_flamingo.mp3`,
-  3:  `${base}sounds/poison_frog.mp3`,
+   3:  `${base}sounds/cheese_deer.mp3`,
   4:  `${base}sounds/friendly_smiley.mp3`,
   5:  `${base}sounds/croco_airplane.mp3`,
   6:  `${base}sounds/banana_lion.mp3`,
@@ -24,7 +24,7 @@ const TIER_SONGS: Record<number, string> = {
   10: `${base}sounds/brezel_man.mp3`,
   11: `${base}sounds/fridge_camel.mp3`,
   12: `${base}sounds/car_dog.mp3`,
-  13: `${base}sounds/syrup_jellyfish.mp3`,
+   13: `${base}sounds/flower_dolphin.mp3`,
   14: `${base}sounds/couch_pelikan.mp3`,
   15: `${base}sounds/fluffy_fish.mp3`,
   16: `${base}sounds/pineapple_frog.mp3`,

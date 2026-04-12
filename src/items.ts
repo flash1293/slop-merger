@@ -17,9 +17,9 @@ const SIZE_STEP = 14;
 /** Human-readable names for each tier (0-indexed) */
 const ITEM_NAMES: string[] = [
   'Strawberry Kitten',
-  'Banana Rabbit Plan',
+   'Chocolate Ladybug',
   'Mango Flamingo',
-  'Poison Frog',
+  'Cheese Deer',
   'Friendly Smiley Man',
   'Croco Airplane',
   'Banana Lion',
@@ -29,7 +29,7 @@ const ITEM_NAMES: string[] = [
   'Brezel Man',
   'Fridge Camel',
   'Car Dog',
-  'Syrup Jellyfish',
+   'Flower Dolphin',
   'Couch Pelikan',
   'Fluffy Fish',
   'Pineapple Frog',
